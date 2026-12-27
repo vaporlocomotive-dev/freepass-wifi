@@ -135,3 +135,38 @@ jobs:
             exit 1
           fi
           [ -z "$(ls -A "$sb/tmp")" ]
+
+          # 5. Linux unsafe archive entry (symlink) -> fails before extraction
+          reset_sb linux-symlink
+          cp "$root/linux-ok/bin/uname" "$root/linux-ok/bin/curl" "$sb/bin/"
+          cp "$root/linux-ok/pkg/install.sh" "$root/linux-ok/pkg/freepass-wifi" "$sb/pkg/"
+          ln -s /etc/passwd "$sb/pkg/leak"
+          tar -czf "$sb/asset.tar.gz" -C "$sb/pkg" freepass-wifi install.sh leak
+          sha=$(sha256sum "$sb/asset.tar.gz" | cut -d ' ' -f 1)
+          printf '%s  freepass-wifi-linux-amd64.tar.gz\n' "$sha" > "$sb/asset.sha256"
+          if env -i PATH="$sb/bin:/usr/bin:/bin" TMPDIR="$sb/tmp" STUB_LOG="$sb/log" STUB_DIR="$sb" dash "$repo_root/install.sh" 2>"$sb/err"; then
+            echo "error: expected unsafe archive entry failure" >&2
+            exit 1
+          fi
+          grep -Fq 'unsafe entry in archive' "$sb/err"
+          if grep -Fq 'pkg-install' "$sb/log"; then
+            echo "error: archive installer ran despite unsafe archive entry" >&2
+            exit 1
+          fi
+          [ -z "$(ls -A "$sb/tmp")" ]
+
+          # 6. Linux invalid checksum format (64-char non-hex) -> fails without running archive installer
+          reset_sb linux-invalid-sha
+          cp "$root/linux-ok/bin/uname" "$root/linux-ok/bin/curl" "$sb/bin/"
+          cp "$root/linux-ok/asset.tar.gz" "$sb/asset.tar.gz"
+          printf 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz  freepass-wifi-linux-amd64.tar.gz\n' > "$sb/asset.sha256"
+          if env -i PATH="$sb/bin:/usr/bin:/bin" TMPDIR="$sb/tmp" STUB_LOG="$sb/log" STUB_DIR="$sb" dash "$repo_root/install.sh" 2>"$sb/err"; then
+            echo "error: expected invalid checksum failure" >&2
+            exit 1
+          fi
+          [ "$(cat "$sb/err")" = "error: invalid checksum file for freepass-wifi-linux-amd64.tar.gz" ]
+          if grep -Fq 'pkg-install' "$sb/log"; then
+            echo "error: archive installer ran despite invalid checksum file" >&2
+            exit 1
+          fi
+          [ -z "$(ls -A "$sb/tmp")" ]
