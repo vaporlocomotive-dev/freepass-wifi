@@ -101,8 +101,8 @@ install_linux() {
   trap 'cleanup; trap - TERM; kill -TERM $$' TERM
   tmp=$(mktemp -d)
   chmod 700 -- "$tmp"
-  curl -fsSL --proto '=https' --tlsv1.2 -o "$tmp/$asset" "$url" || fail "cannot download $asset"
-  curl -fsSL --proto '=https' --tlsv1.2 -o "$tmp/$asset.sha256" "$url.sha256" || fail "cannot download $asset.sha256"
+  curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 -o "$tmp/$asset" "$url" || fail "cannot download $asset"
+  curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 -o "$tmp/$asset.sha256" "$url.sha256" || fail "cannot download $asset.sha256"
   expected=
   IFS=$(printf ' \t\r') read -r expected _ < "$tmp/$asset.sha256" || true
   is_sha256 "$expected" || fail "invalid checksum file for $asset"
